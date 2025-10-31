@@ -1,65 +1,108 @@
-import Image from "next/image";
+"use client";
+import { useEffect, useState, useCallback } from "react";
+
+type CardRes = {
+  card: null | {
+    id: string;
+    dueAt: string;
+    pinned: boolean;
+    word: { headword: string; meaning: string; pos?: string | null; example?: string | null };
+  };
+};
 
 export default function Home() {
+  const [card, setCard] = useState<CardRes["card"]>(null);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const fetchNext = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/review/next");
+      const data: CardRes = await r.json();
+      setCard(data.card);
+      setShowAnswer(false);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchNext(); }, [fetchNext]);
+
+  const sendAnswer = async (rating: 0 | 1 | 2 | 3) => {
+    if (!card) return;
+    setLoading(true);
+    try {
+      await fetch("/api/review/answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardId: card.id, rating }),
+      });
+      await fetchNext();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // キーボードショートカット: Space=答え, 1/2/3/4 = Again/Hard/Good/Easy
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === " ") {
+        e.preventDefault();
+        if (!showAnswer) setShowAnswer(true);
+        return;
+      }
+      if (!showAnswer) return;
+      if (e.key === "1") sendAnswer(0);
+      if (e.key === "2") sendAnswer(1);
+      if (e.key === "3") sendAnswer(2);
+      if (e.key === "4") sendAnswer(3);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showAnswer, card]);
+
+  if (loading && !card) return <main className="p-6 text-center">Loading...</main>;
+  if (!card) return <main className="p-6 text-center">今日は復習カードがありません！</main>;
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.Hello
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-gray-800">
+      <div className="max-w-md w-full bg-white p-8 rounded-2xl shadow-md text-center">
+        <div className="flex items-center justify-between text-sm text-gray-500 mb-2">
+          <span>{card.word.pos ?? ""}</span>
+          {card.pinned && <span className="rounded-full px-2 py-0.5 bg-red-100 text-red-600">苦手</span>}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <h1 className="text-4xl font-bold mb-6">{card.word.headword}</h1>
+
+        {!showAnswer ? (
+          <button
+            onClick={() => setShowAnswer(true)}
+            disabled={loading}
+            className="bg-black text-white px-6 py-2 rounded-xl hover:opacity-90 disabled:opacity-50"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            答えを見る（Space）
+          </button>
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <p className="text-2xl mb-2">{card.word.meaning}</p>
+              {card.word.example && <p className="text-gray-600">例: {card.word.example}</p>}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-4">
+              <button onClick={() => sendAnswer(0)} className="px-3 py-2 rounded-lg border hover:bg-gray-50">1. Again</button>
+              <button onClick={() => sendAnswer(1)} className="px-3 py-2 rounded-lg border hover:bg-gray-50">2. Hard</button>
+              <button onClick={() => sendAnswer(2)} className="px-3 py-2 rounded-lg border hover:bg-gray-50">3. Good</button>
+              <button onClick={() => sendAnswer(3)} className="px-3 py-2 rounded-lg border hover:bg-gray-50">4. Easy</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 text-sm text-gray-500">
+        {loading ? "送信中…" : "Space:答え  /  1-4:評価"}
+      </div>
+    </main>
   );
 }
