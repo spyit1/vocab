@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Word {
+  id        String   @id @default(cuid())
+  headword  String
+  meaning   String
+  pos       String?
+  example   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  card Card?
+}
+
+model Card {
+  id         String   @id @default(cuid())
+  wordId     String   @unique
+  dueAt      DateTime
+  ease       Float
+  interval   Int
+  reps       Int
+  lapses     Int
+  pinned     Boolean  @default(false)
+  failCount  Int      @default(0)
+  accTyped   Float?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  word Word @relation(fields: [wordId], references: [id])
+}
